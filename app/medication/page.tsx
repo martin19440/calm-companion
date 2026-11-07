@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { loadSharedItems, saveSharedItems } from "../lib/shared-data-client";
 
 type MedicationItem = {
@@ -40,6 +40,8 @@ export default function MedicationPage() {
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
   const [formData, setFormData] = useState<MedicationFormState>(initialFormState);
   const [remindersDelayedUntil, setRemindersDelayedUntil] = useState<Record<string, number>>({});
+  const [notificationPermission, setNotificationPermission] = useState<NotificationPermission | "unsupported" | null>(null);
+  const sentNotificationKeys = useRef(new Set<string>());
 
   useEffect(() => {
     if (typeof window === "undefined") {
@@ -92,6 +94,15 @@ export default function MedicationPage() {
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 60_000);
     return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    if (!window.isSecureContext || !("Notification" in window)) {
+      setNotificationPermission("unsupported");
+      return;
+    }
+
+    setNotificationPermission(window.Notification.permission);
   }, []);
 
   useEffect(() => {
@@ -178,6 +189,19 @@ export default function MedicationPage() {
       ...current,
       [itemId]: Date.now() + 10 * 60 * 1000,
     }));
+  }
+
+  async function enableNotifications() {
+    if (!window.isSecureContext || !("Notification" in window)) {
+      setNotificationPermission("unsupported");
+      return;
+    }
+
+    try {
+      setNotificationPermission(await window.Notification.requestPermission());
+    } catch {
+      setNotificationPermission("denied");
+    }
   }
 
   function startEdit(item: MedicationItem) {
@@ -268,6 +292,37 @@ export default function MedicationPage() {
     return isOverdue(item) ? "Overdue" as const : "Due" as const;
   }
 
+  useEffect(() => {
+    if (!hasLoaded || notificationPermission !== "granted") {
+      return;
+    }
+
+    const dateKey = `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`;
+
+    for (const item of sortedItems.filter(isMedicationDue)) {
+      const reminderCycle = remindersDelayedUntil[item.id] ?? 0;
+      const notificationKey = `${dateKey}-${item.id}-${reminderCycle}`;
+      if (sentNotificationKeys.current.has(notificationKey)) {
+        continue;
+      }
+
+      sentNotificationKeys.current.add(notificationKey);
+      try {
+        const notification = new window.Notification("Medication due", {
+          body: `${item.medicationName} - ${item.dosage}`,
+          tag: notificationKey,
+        });
+        notification.onclick = () => {
+          window.focus();
+          document.getElementById("medication-reminders")?.scrollIntoView({ behavior: "smooth" });
+          notification.close();
+        };
+      } catch {
+        // The in-page reminder remains available if the browser cannot show system notifications.
+      }
+    }
+  }, [hasLoaded, items, notificationPermission, now, remindersDelayedUntil]);
+
   const statusStyles = {
     Taken: "bg-emerald-100 text-emerald-800",
     Due: "bg-amber-100 text-amber-800",
@@ -288,21 +343,38 @@ export default function MedicationPage() {
                 Keep track of medicines, doses, and reminders in one calm place.
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                if (isFormOpen) {
-                  resetForm();
-                  return;
-                }
-                setFormData(initialFormState);
-                setEditingItemId(null);
-                setIsFormOpen(true);
-              }}
-              className="rounded-2xl bg-sky-700 px-5 py-4 text-lg font-semibold text-white shadow-sm transition hover:bg-sky-800 focus:outline-none focus:ring-4 focus:ring-sky-200"
-            >
-              {isFormOpen ? "Close form" : "+ Add Medication"}
-            </button>
+            <div className="flex flex-col gap-3 sm:items-end">
+              {notificationPermission === "default" ? (
+                <button
+                  type="button"
+                  onClick={enableNotifications}
+                  className="rounded-2xl border border-sky-700 bg-white px-5 py-3 text-lg font-semibold text-sky-800 transition hover:bg-sky-50 focus:outline-none focus:ring-4 focus:ring-sky-200"
+                >
+                  Turn on notifications
+                </button>
+              ) : notificationPermission === "denied" || notificationPermission === "unsupported" ? (
+                <p className="max-w-xs text-sm text-slate-600 sm:text-right">
+                  On-screen medication reminders are available. Browser notifications are not enabled.
+                </p>
+              ) : notificationPermission === "granted" ? (
+                <p className="text-sm font-semibold text-emerald-800">Browser notifications are on</p>
+              ) : null}
+              <button
+                type="button"
+                onClick={() => {
+                  if (isFormOpen) {
+                    resetForm();
+                    return;
+                  }
+                  setFormData(initialFormState);
+                  setEditingItemId(null);
+                  setIsFormOpen(true);
+                }}
+                className="rounded-2xl bg-sky-700 px-5 py-4 text-lg font-semibold text-white shadow-sm transition hover:bg-sky-800 focus:outline-none focus:ring-4 focus:ring-sky-200"
+              >
+                {isFormOpen ? "Close form" : "+ Add Medication"}
+              </button>
+            </div>
           </div>
 
           {isFormOpen ? (
@@ -407,10 +479,12 @@ export default function MedicationPage() {
 
         {sortedItems.some(isMedicationDue) ? (
           <section
+            id="medication-reminders"
             aria-label="Medication reminders"
+            aria-live="polite"
             className="rounded-3xl border-4 border-amber-300 bg-amber-50 p-6 shadow-sm sm:p-8"
           >
-            <h2 className="text-3xl font-bold text-amber-950 sm:text-4xl">Medication Due</h2>
+            <h2 className="text-3xl font-bold text-amber-950 sm:text-4xl">Medication due</h2>
             <div className="mt-5 space-y-4">
               {sortedItems.filter(isMedicationDue).map((item) => (
                 <div
