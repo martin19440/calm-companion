@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { CARER_MODE_SESSION_KEY } from "../lib/carer-mode";
 
 const actions = [
   { href: "/routine", label: "Today's Routine", icon: "📋", color: "bg-sky-100" },
@@ -28,7 +29,16 @@ export default function HomePage() {
     <main className="flex min-h-screen flex-col bg-[var(--background)] px-4 py-8 text-[var(--foreground)] sm:px-6 sm:py-12 lg:px-8">
       <div className="mx-auto flex w-full max-w-4xl flex-1 flex-col">
         <header className="mb-8 space-y-3 sm:mb-10">
-          <h1 className="text-4xl font-bold sm:text-5xl">Calm Companion</h1>
+          <div className="flex items-start justify-between gap-4">
+            <h1 className="text-4xl font-bold sm:text-5xl">Calm Companion</h1>
+            <Link
+              href="/carer-mode"
+              onClick={() => window.sessionStorage.removeItem(CARER_MODE_SESSION_KEY)}
+              className="shrink-0 rounded-xl border border-slate-300 bg-white px-4 py-2 text-base font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50 focus:outline-none focus:ring-4 focus:ring-sky-300"
+            >
+              Carer Mode
+            </Link>
+          </div>
           <div className="pt-3">
             <h2 className="text-3xl font-semibold text-slate-800 sm:text-4xl">Good morning</h2>
             <p className="mt-2 text-xl text-slate-600" aria-live="polite">
