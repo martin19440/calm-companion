@@ -36,8 +36,8 @@
       "dosage": "1 tablet",
       "time": "Morning",
       "notes": "",
-      "lastTaken": null,
-      "taken": false
+      "lastTaken": "2026-12-30",
+      "taken": true
     },
     {
       "id": "1788337615721-4346e90427d33",
@@ -46,6 +46,15 @@
       "time": "Morning",
       "notes": "",
       "lastTaken": "2026-10-16",
+      "taken": true
+    },
+    {
+      "id": "1798592227277-2303db2a06222",
+      "medicationName": "testing",
+      "dosage": "1 tablet",
+      "time": "Afternoon",
+      "notes": "",
+      "lastTaken": "2026-12-30",
       "taken": true
     }
   ],
